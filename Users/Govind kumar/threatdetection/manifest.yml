@@ -1,0 +1,12 @@
+---
+applications:
+  - name: threatguard-ai
+    memory: 512M
+    instances: 1
+    buildpack: python_buildpack
+    command: gunicorn run:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    env:
+      FLASK_ENV: production
+      SECRET_KEY: change-this-to-a-strong-random-key-in-production
+    services:
+      - threatguard-mysql
