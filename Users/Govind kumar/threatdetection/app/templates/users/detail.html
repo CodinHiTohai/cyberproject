@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}{{ user.username }} — Detail{% endblock %}
+{% block page_title %}<i class="bi bi-person-lines-fill me-2"></i>User Detail{% endblock %}
+{% block content %}
+
+<div class="row g-3 mb-3">
+  <!-- Profile card -->
+  <div class="col-lg-3">
+    <div class="card-dark">
+      <div class="card-dark-body text-center py-4">
+        <div class="profile-avatar profile-avatar-lg mx-auto mb-3 risk-avatar-{{ user.risk_level }}">
+          {{ user.username[0].upper() }}
+        </div>
+        <h5 class="text-white mb-1">{{ user.full_name or user.username }}</h5>
+        <p class="text-muted-custom small mb-2">{{ user.email }}</p>
+        <span class="badge bg-secondary me-1">{{ user.department or 'N/A' }}</span>
+        {% if user.is_admin %}<span class="badge bg-info">ADMIN</span>{% endif %}
+        <hr class="hr-dark my-3">
+        <div class="risk-score-big risk-score-{{ user.risk_level }}">{{ user.risk_score | round(1) }}</div>
+        <div class="text-muted-custom small mb-1">Risk Score</div>
+        <span class="badge-sev badge-sev-{{ user.risk_level }}">{{ user.risk_level.upper() }}</span>
+        <hr class="hr-dark my-3">
+        <div class="text-start px-2 small">
+          <div class="meta-row"><i class="bi bi-clock me-2 text-cyan"></i>
+            Last: {{ user.last_login.strftime('%Y-%m-%d %H:%M') if user.last_login else 'Never' }}
+          </div>
+          <div class="meta-row mt-1"><i class="bi bi-calendar me-2 text-cyan"></i>
+            Created: {{ user.created_at.strftime('%Y-%m-%d') }}
+          </div>
+        </div>
+        <hr class="hr-dark my-3">
+        <!-- Action buttons -->
+        <div class="d-grid gap-2">
+          {% if user.is_locked %}
+          <form method="POST" action="{{ url_for('users.unlock_user', user_id=user.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-success-custom btn-sm w-100"><i class="bi bi-unlock me-1"></i>Unlock</button>
+          </form>
+          {% else %}
+          <form method="POST" action="{{ url_for('users.lock_user', user_id=user.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-warning-custom btn-sm w-100"><i class="bi bi-lock me-1"></i>Lock Account</button>
+          </form>
+          {% endif %}
+          <form method="POST" action="{{ url_for('users.recalculate_user_risk', user_id=user.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-info-custom btn-sm w-100"><i class="bi bi-arrow-repeat me-1"></i>Recalculate Risk</button>
+          </form>
+          <a href="{{ url_for('reports.pdf_user', user_id=user.id) }}" class="btn btn-outline-secondary-custom btn-sm">
+            <i class="bi bi-file-pdf me-1"></i>Export PDF
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Activity stats + ML -->
+  <div class="col-lg-9">
+    <!-- Mini KPIs -->
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-3"><div class="kpi-mini kpi-mini-blue"><div class="kpi-mini-val">{{ login_count }}</div><div class="kpi-mini-lbl">Logins (30d)</div></div></div>
+      <div class="col-6 col-md-3"><div class="kpi-mini kpi-mini-red"><div class="kpi-mini-val">{{ failed_count }}</div><div class="kpi-mini-lbl">Failed Logins</div></div></div>
+      <div class="col-6 col-md-3"><div class="kpi-mini kpi-mini-orange"><div class="kpi-mini-val">{{ file_count }}</div><div class="kpi-mini-lbl">File Ops (30d)</div></div></div>
+      <div class="col-6 col-md-3"><div class="kpi-mini kpi-mini-{{ 'red' if alert_count > 0 else 'green' }}"><div class="kpi-mini-val">{{ alert_count }}</div><div class="kpi-mini-lbl">Open Alerts</div></div></div>
+    </div>
+
+    <!-- ML Result -->
+    {% if ml_result %}
+    <div class="card-dark mb-3">
+      <div class="card-dark-header">
+        <i class="bi bi-cpu me-2 text-cyan"></i>AI Anomaly Detection Result
+      </div>
+      <div class="card-dark-body">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-4 text-center">
+            <div class="anomaly-score-display {% if ml_result.is_anomalous %}anomaly-red{% else %}anomaly-green{% endif %}">
+              {{ ml_result.anomaly_score }}
+            </div>
+            <div class="text-muted-custom small mt-1">Anomaly Score</div>
+            <span class="badge {% if ml_result.is_anomalous %}bg-danger{% else %}bg-success{% endif %} mt-1">
+              {% if ml_result.is_anomalous %}⚠ ANOMALOUS{% else %}✓ NORMAL{% endif %}
+            </span>
+          </div>
+          <div class="col-md-8">
+            <div class="text-muted-custom small mb-2">Top Contributing Features:</div>
+            {% for feat in ml_result.top_features %}
+            <div class="feature-bar mb-2">
+              <div class="d-flex justify-content-between small mb-1">
+                <span class="text-muted-custom">{{ feat.feature.replace('_', ' ').title() }}</span>
+                <span class="text-white">{{ feat.value | round(1) }}</span>
+              </div>
+              <div class="progress progress-dark">
+                <div class="progress-bar bg-info" style="width:{{ [feat.z * 20, 100]|min }}%"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Risk history chart -->
+    {% if risk_history %}
+    <div class="card-dark mb-3">
+      <div class="card-dark-header"><i class="bi bi-graph-up me-2 text-cyan"></i>Risk Score History</div>
+      <div class="card-dark-body">
+        <canvas id="riskHistoryChart" height="60"></canvas>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Tabs: logins / files / alerts -->
+    <div class="card-dark">
+      <div class="card-dark-header p-0">
+        <ul class="nav nav-tabs nav-tabs-dark" id="activityTabs">
+          <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-logins">Logins</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-files">File Access</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-alerts">Alerts</button></li>
+        </ul>
+      </div>
+      <div class="tab-content">
+        <!-- Logins -->
+        <div class="tab-pane fade show active" id="tab-logins">
+          <div class="table-responsive">
+            <table class="table table-dark-custom mb-0">
+              <thead><tr><th>Time</th><th>Status</th><th>IP</th><th>Off-Hours</th><th>Anomalous</th></tr></thead>
+              <tbody>
+                {% for l in recent_logins %}
+                <tr>
+                  <td class="text-muted-custom">{{ l.login_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                  <td><span class="badge-status badge-status-{{ l.status }}">{{ l.status }}</span></td>
+                  <td class="text-muted-custom">{{ l.ip_address or '—' }}</td>
+                  <td>{{ '<span class="text-warning">Yes</span>'|safe if l.is_off_hours else '<span class="text-muted-custom">No</span>'|safe }}</td>
+                  <td>{{ '<span class="text-danger fw-bold">YES</span>'|safe if l.is_anomalous else '<span class="text-muted-custom">No</span>'|safe }}</td>
+                </tr>
+                {% else %}<tr><td colspan="5" class="text-center text-muted-custom py-3">No login records</td></tr>{% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Files -->
+        <div class="tab-pane fade" id="tab-files">
+          <div class="table-responsive">
+            <table class="table table-dark-custom mb-0">
+              <thead><tr><th>Time</th><th>File</th><th>Operation</th><th>Sensitive</th><th>Score</th></tr></thead>
+              <tbody>
+                {% for f in recent_files %}
+                <tr>
+                  <td class="text-muted-custom">{{ f.access_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                  <td class="text-wrap-sm">{{ f.file_name }}</td>
+                  <td><span class="badge-op badge-op-{{ f.operation }}">{{ f.operation }}</span></td>
+                  <td>{{ '<span class="text-danger">Yes</span>'|safe if f.is_sensitive else '—' }}</td>
+                  <td class="text-muted-custom">{{ f.anomaly_score | round(3) if f.anomaly_score else '—' }}</td>
+                </tr>
+                {% else %}<tr><td colspan="5" class="text-center text-muted-custom py-3">No file records</td></tr>{% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Alerts -->
+        <div class="tab-pane fade" id="tab-alerts">
+          <div class="table-responsive">
+            <table class="table table-dark-custom mb-0">
+              <thead><tr><th>Title</th><th>Severity</th><th>Status</th><th>Created</th><th></th></tr></thead>
+              <tbody>
+                {% for a in recent_alerts %}
+                <tr>
+                  <td><a href="{{ url_for('alerts.alert_detail', alert_id=a.id) }}" class="link-cyan">{{ a.title[:50] }}</a></td>
+                  <td><span class="badge-sev badge-sev-{{ a.severity }}">{{ a.severity.upper() }}</span></td>
+                  <td><span class="badge-status badge-status-{{ a.status }}">{{ a.status }}</span></td>
+                  <td class="text-muted-custom">{{ a.created_at.strftime('%m/%d %H:%M') }}</td>
+                  <td><a href="{{ url_for('alerts.alert_detail', alert_id=a.id) }}" class="btn btn-xs btn-outline-secondary-custom"><i class="bi bi-eye"></i></a></td>
+                </tr>
+                {% else %}<tr><td colspan="5" class="text-center text-muted-custom py-3">No alerts</td></tr>{% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mt-3">
+  <a href="{{ url_for('users.list_users') }}" class="btn btn-outline-secondary-custom btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Back to Users
+  </a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if risk_history %}
+<script>
+const riskLabels = {{ risk_history | map(attribute='calculated_at') | list | map('string') | list | tojson }};
+const riskScores = {{ risk_history | map(attribute='risk_score') | list | tojson }};
+new Chart(document.getElementById('riskHistoryChart'), {
+  type: 'line',
+  data: {
+    labels: riskLabels,
+    datasets: [{
+      label: 'Risk Score', data: riskScores,
+      borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)',
+      tension: 0.4, fill: true, pointBackgroundColor: '#f59e0b',
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#a0aec0' } } },
+    scales: {
+      x: { ticks: { color: '#a0aec0', maxTicksLimit: 8 }, grid: { color: '#1e2d3d' } },
+      y: { ticks: { color: '#a0aec0' }, grid: { color: '#1e2d3d' }, min: 0, max: 100 },
+    }
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

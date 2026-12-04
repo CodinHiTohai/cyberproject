@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+venv/
+env/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Environment - NEVER commit secrets
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flask / DB
+instance/
+flask_session/
+
+# ML models (regenerate with train_model.py)
+app/ml/models/*.joblib
+
+# Logs
+*.log
+
+# pytest
+.pytest_cache/
+.coverage
+
+# Auto-generated data
+data/synthetic_training.csv

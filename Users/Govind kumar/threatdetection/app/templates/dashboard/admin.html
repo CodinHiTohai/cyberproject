@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block page_title %}<i class="bi bi-grid-1x2 me-2"></i>Security Dashboard{% endblock %}
+
+{% block content %}
+<!-- ── KPI Cards ─────────────────────────────────────────────────────────── -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-blue">
+      <div class="kpi-icon"><i class="bi bi-people"></i></div>
+      <div class="kpi-body">
+        <div class="kpi-value">{{ total_users }}</div>
+        <div class="kpi-label">Total Users</div>
+        <div class="kpi-sub">{{ active_users }} active</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-orange">
+      <div class="kpi-icon"><i class="bi bi-bell-fill"></i></div>
+      <div class="kpi-body">
+        <div class="kpi-value">{{ open_alerts }}</div>
+        <div class="kpi-label">Open Alerts</div>
+        <div class="kpi-sub">{{ critical_alerts }} critical</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-red">
+      <div class="kpi-icon"><i class="bi bi-exclamation-diamond"></i></div>
+      <div class="kpi-body">
+        <div class="kpi-value">{{ high_risk_users }}</div>
+        <div class="kpi-label">High-Risk Users</div>
+        <div class="kpi-sub">needs review</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-cyan">
+      <div class="kpi-icon"><i class="bi bi-activity"></i></div>
+      <div class="kpi-body">
+        <div class="kpi-value">{{ total_activities }}</div>
+        <div class="kpi-label">Total Events</div>
+        <div class="kpi-sub">{{ suspicious_count }} anomalous</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Charts Row 1 ───────────────────────────────────────────────────────── -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card-dark">
+      <div class="card-dark-header">
+        <i class="bi bi-graph-up me-2 text-cyan"></i>Login Activity — Last 7 Days
+      </div>
+      <div class="card-dark-body">
+        <canvas id="loginTrendChart" height="80"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card-dark">
+      <div class="card-dark-header">
+        <i class="bi bi-pie-chart me-2 text-cyan"></i>Risk Distribution
+      </div>
+      <div class="card-dark-body">
+        <canvas id="riskDistChart" height="160"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Charts Row 2 ───────────────────────────────────────────────────────── -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="card-dark">
+      <div class="card-dark-header">
+        <i class="bi bi-bar-chart me-2 text-cyan"></i>Department Risk Average
+      </div>
+      <div class="card-dark-body">
+        <canvas id="deptRiskChart" height="100"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card-dark">
+      <div class="card-dark-header">
+        <i class="bi bi-shield-exclamation me-2 text-cyan"></i>AI Detection Controls
+      </div>
+      <div class="card-dark-body">
+        <div class="ai-controls">
+          <div class="ai-status-panel mb-3">
+            <div class="ai-status-dot" id="ai-dot"></div>
+            <span id="ai-status-text">Model status: checking...</span>
+          </div>
+          <div class="d-grid gap-2">
+            <button class="btn btn-primary-custom" onclick="trainML(event)">
+              <i class="bi bi-cpu me-2"></i>Train Isolation Forest
+            </button>
+            <button class="btn btn-warning-custom" onclick="runDetection(event)">
+              <i class="bi bi-activity me-2"></i>Run Anomaly Detection
+            </button>
+            <button class="btn btn-info-custom" onclick="simulateData(event)">
+              <i class="bi bi-database-add me-2"></i>Generate Demo Data
+            </button>
+            <a href="{{ url_for('reports.pdf_summary') }}" class="btn btn-outline-secondary-custom">
+              <i class="bi bi-file-pdf me-2"></i>Export PDF Report
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Tables Row ─────────────────────────────────────────────────────────── -->
+<div class="row g-3">
+  <!-- Recent Alerts -->
+  <div class="col-lg-7">
+    <div class="card-dark">
+      <div class="card-dark-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-bell me-2 text-orange"></i>Recent Security Alerts</span>
+        <a href="{{ url_for('alerts.list_alerts') }}" class="btn btn-xs btn-outline-secondary-custom">View All</a>
+      </div>
+      <div class="card-dark-body p-0">
+        <div class="table-responsive">
+          <table class="table table-dark-custom mb-0">
+            <thead>
+              <tr>
+                <th>Title</th><th>Severity</th><th>User</th><th>Time</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for alert in recent_alerts %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('alerts.alert_detail', alert_id=alert.id) }}" class="link-cyan">
+                    {{ alert.title[:45] }}{% if alert.title|length > 45 %}...{% endif %}
+                  </a>
+                </td>
+                <td><span class="badge-sev badge-sev-{{ alert.severity }}">{{ alert.severity.upper() }}</span></td>
+                <td>
+                  {% set u = alert.user %}
+                  <a href="{{ url_for('users.user_detail', user_id=alert.user_id) }}" class="link-muted">
+                    {{ u.username if u else '—' }}
+                  </a>
+                </td>
+                <td class="text-muted-custom">{{ alert.created_at.strftime('%m/%d %H:%M') }}</td>
+                <td><span class="badge-status badge-status-{{ alert.status }}">{{ alert.status }}</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="text-center text-muted-custom py-4">No alerts yet</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- High-risk users -->
+  <div class="col-lg-5">
+    <div class="card-dark">
+      <div class="card-dark-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-person-exclamation me-2 text-red"></i>High-Risk Users</span>
+        <a href="{{ url_for('users.list_users', risk='high') }}" class="btn btn-xs btn-outline-secondary-custom">View All</a>
+      </div>
+      <div class="card-dark-body p-0">
+        <div class="table-responsive">
+          <table class="table table-dark-custom mb-0">
+            <thead><tr><th>User</th><th>Dept</th><th>Score</th><th>Level</th></tr></thead>
+            <tbody>
+              {% for u in high_risk %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('users.user_detail', user_id=u.id) }}" class="link-cyan d-flex align-items-center gap-2">
+                    <span class="avatar-xs">{{ u.username[0].upper() }}</span>
+                    {{ u.username }}
+                  </a>
+                </td>
+                <td class="text-muted-custom">{{ u.department or '—' }}</td>
+                <td>
+                  <div class="risk-bar-wrap">
+                    <div class="risk-bar risk-bar-{{ u.risk_level }}" style="width:{{ u.risk_score }}%"></div>
+                    <span class="risk-val">{{ u.risk_score|round(1) }}</span>
+                  </div>
+                </td>
+                <td><span class="badge-sev badge-sev-{{ u.risk_level }}">{{ u.risk_level.upper() }}</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted-custom py-4">No high-risk users</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Chart data injected from Flask ───────────────────────────────────────────
+const loginLabels  = {{ login_labels | tojson }};
+const loginTotal   = {{ login_total  | tojson }};
+const loginFailed  = {{ login_failed | tojson }};
+const riskDist     = {{ risk_dist    | tojson }};
+const deptLabels   = {{ dept_risk | map(attribute=0) | list | tojson }};
+const deptScores   = {{ dept_risk | map(attribute=1) | list | tojson }};
+
+// Login Trend (line chart)
+new Chart(document.getElementById('loginTrendChart'), {
+  type: 'line',
+  data: {
+    labels: loginLabels,
+    datasets: [
+      { label: 'Total Logins',  data: loginTotal,  borderColor: '#00b4ff', backgroundColor: 'rgba(0,180,255,0.08)',
+        tension: 0.4, fill: true, pointBackgroundColor: '#00b4ff' },
+      { label: 'Failed Logins', data: loginFailed, borderColor: '#ff4444', backgroundColor: 'rgba(255,68,68,0.08)',
+        tension: 0.4, fill: true, pointBackgroundColor: '#ff4444' },
+    ]
+  },
+  options: { responsive: true, plugins: { legend: { labels: { color: '#a0aec0' } } },
+    scales: { x: { ticks: { color: '#a0aec0' }, grid: { color: '#1e2d3d' } },
+              y: { ticks: { color: '#a0aec0' }, grid: { color: '#1e2d3d' }, beginAtZero: true } } }
+});
+
+// Risk Distribution (doughnut)
+new Chart(document.getElementById('riskDistChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Low', 'Medium', 'High', 'Critical'],
+    datasets: [{
+      data: [riskDist.low||0, riskDist.medium||0, riskDist.high||0, riskDist.critical||0],
+      backgroundColor: ['#22c55e', '#f59e0b', '#ef4444', '#7c3aed'],
+      borderColor: '#0d1b2a', borderWidth: 3,
+    }]
+  },
+  options: { responsive: true, cutout: '65%',
+    plugins: { legend: { position: 'bottom', labels: { color: '#a0aec0', padding: 10, boxWidth: 12 } } } }
+});
+
+// Department Risk (bar)
+new Chart(document.getElementById('deptRiskChart'), {
+  type: 'bar',
+  data: {
+    labels: deptLabels,
+    datasets: [{ label: 'Avg Risk Score', data: deptScores,
+      backgroundColor: 'rgba(0,180,255,0.6)', borderColor: '#00b4ff', borderWidth: 1,
+      borderRadius: 4 }]
+  },
+  options: { responsive: true,
+    plugins: { legend: { labels: { color: '#a0aec0' } } },
+    scales: { x: { ticks: { color: '#a0aec0' }, grid: { color: '#1e2d3d' } },
+              y: { ticks: { color: '#a0aec0' }, grid: { color: '#1e2d3d' }, beginAtZero: true, max: 100 } } }
+});
+</script>
+{% endblock %}

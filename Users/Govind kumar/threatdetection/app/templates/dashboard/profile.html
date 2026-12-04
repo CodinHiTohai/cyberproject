@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}My Profile{% endblock %}
+{% block page_title %}<i class="bi bi-person-circle me-2"></i>My Security Profile{% endblock %}
+{% block content %}
+
+<div class="row g-3 mb-4">
+  <!-- User Info Card -->
+  <div class="col-lg-4">
+    <div class="card-dark text-center">
+      <div class="card-dark-body py-4">
+        <div class="profile-avatar mx-auto mb-3">{{ user.username[0].upper() }}</div>
+        <h4 class="text-white mb-1">{{ user.full_name or user.username }}</h4>
+        <p class="text-muted-custom mb-2">{{ user.email }}</p>
+        <span class="badge bg-secondary me-1">{{ user.department or 'N/A' }}</span>
+        {% if user.is_admin %}<span class="badge bg-info">ADMIN</span>{% endif %}
+        <hr class="hr-dark my-3">
+        <div class="risk-info-panel">
+          <div class="risk-score-big risk-score-{{ user.risk_level }}">
+            {{ user.risk_score | round(1) }}
+          </div>
+          <div class="risk-label-big">Risk Score</div>
+          <span class="badge-sev badge-sev-{{ user.risk_level }} mt-1">{{ user.risk_level.upper() }}</span>
+        </div>
+        <hr class="hr-dark my-3">
+        <div class="text-start px-2">
+          <div class="meta-row"><i class="bi bi-clock me-2 text-cyan"></i>
+            Last Login: <span class="text-muted-custom">
+              {% if user.last_login %}{{ user.last_login.strftime('%Y-%m-%d %H:%M') }}{% else %}Never{% endif %}
+            </span>
+          </div>
+          <div class="meta-row mt-1"><i class="bi bi-calendar me-2 text-cyan"></i>
+            Member Since: <span class="text-muted-custom">{{ user.created_at.strftime('%Y-%m-%d') }}</span>
+          </div>
+          <div class="meta-row mt-1">
+            <i class="bi bi-lock{% if user.is_locked %}-fill text-danger{% else %}-unlock text-success{% endif %} me-2"></i>
+            Account: <span class="{% if user.is_locked %}text-danger{% else %}text-success{% endif %}">
+              {{ 'Locked' if user.is_locked else 'Active' }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Activity + Alerts -->
+  <div class="col-lg-8">
+    <!-- Active Alerts -->
+    {% if alerts %}
+    <div class="card-dark mb-3">
+      <div class="card-dark-header">
+        <i class="bi bi-exclamation-octagon me-2 text-orange"></i>Your Active Security Alerts
+      </div>
+      <div class="card-dark-body p-0">
+        {% for a in alerts %}
+        <div class="alert-item-row alert-item-{{ a.severity }}">
+          <span class="badge-sev badge-sev-{{ a.severity }}">{{ a.severity.upper() }}</span>
+          <span class="ms-2">{{ a.title }}</span>
+          <span class="ms-auto text-muted-custom small">{{ a.created_at.strftime('%m/%d %H:%M') }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Recent Logins -->
+    <div class="card-dark mb-3">
+      <div class="card-dark-header">
+        <i class="bi bi-box-arrow-in-right me-2 text-cyan"></i>Recent Login Activity
+      </div>
+      <div class="card-dark-body p-0">
+        <div class="table-responsive">
+          <table class="table table-dark-custom mb-0">
+            <thead><tr><th>Time</th><th>Status</th><th>IP</th><th>Off-Hours</th></tr></thead>
+            <tbody>
+              {% for l in recent_logins %}
+              <tr>
+                <td class="text-muted-custom">{{ l.login_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td><span class="badge-status badge-status-{{ l.status }}">{{ l.status }}</span></td>
+                <td class="text-muted-custom">{{ l.ip_address or '—' }}</td>
+                <td>{% if l.is_off_hours %}<span class="text-warning">Yes</span>{% else %}<span class="text-success">No</span>{% endif %}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted-custom py-3">No login history</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent File Activity -->
+    <div class="card-dark">
+      <div class="card-dark-header">
+        <i class="bi bi-file-earmark me-2 text-cyan"></i>Recent File Activity
+      </div>
+      <div class="card-dark-body p-0">
+        <div class="table-responsive">
+          <table class="table table-dark-custom mb-0">
+            <thead><tr><th>Time</th><th>File</th><th>Operation</th><th>Sensitive</th></tr></thead>
+            <tbody>
+              {% for f in recent_files %}
+              <tr>
+                <td class="text-muted-custom">{{ f.access_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td class="text-wrap-sm">{{ f.file_name }}</td>
+                <td><span class="badge-op badge-op-{{ f.operation }}">{{ f.operation }}</span></td>
+                <td>{% if f.is_sensitive %}<span class="text-danger"><i class="bi bi-exclamation-triangle-fill"></i> Yes</span>
+                    {% else %}<span class="text-muted-custom">No</span>{% endif %}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted-custom py-3">No file activity</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
